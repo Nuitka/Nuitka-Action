@@ -48,7 +48,8 @@ inputs:
       enforces a specific mode. These are options that also exist to standard
       Python executable. Currently supported: "-S" (alias "no_site"),
       "static_hashes" (do not use hash randomization), "no_warnings" (do not
-      give Python run time warnings), "-O" (alias "no_asserts"), "no_docstrings"
+      give Python run time warnings), "no_unraisable" (do not give Python
+      unraisable exception output), "-O" (alias "no_asserts"), "no_docstrings"
       (do not use doc strings), "-u" (alias "unbuffered"), "isolated" (do not
       load outside code), "-P" (alias "safe_path", do not used current directory
       in module search) and "-m" (package mode, compile as "package.__main__").
@@ -549,6 +550,14 @@ inputs:
       information. Leak detection is disabled by default for the compiled program,
       since Python and third party libraries intend to leak a lot, but it can be
       enabled with "ASAN_OPTIONS=detect_leaks=1" if wanted. Defaults to off.
+  debug-thread-sanitizer:
+    description: |
+      Compile and link with ThreadSanitizer instrumentation, if the C compiler
+      supports it. Known to work with GCC and Clang on Linux and macOS, but not
+      available on Windows. This implies keeping debug information. For compiled
+      extension modules the host program must preload the ThreadSanitizer runtime,
+      e.g. using the "LD_PRELOAD" environment variable on Linux, or
+      "DYLD_INSERT_LIBRARIES" on macOS. Defaults to off.
   no-debug-immortal-assumptions:
     description: |
       Disable check normally done with "--debug". With Python3.12+ do not check known
@@ -649,7 +658,8 @@ inputs:
   windows-signing-tool-path:
     description: |
       The 'signtool' executable. You may make this a wrapper script should you want very
-      specific options, by default `signtool` from PATH or used MSVC used is used.
+      specific options, by default `signtool` from PATH, the used MSVC, or the Windows SDK
+      installation is used.
   windows-certificate-name:
     description: |
       Name of the certificate to use. This will be used to sign the binary.
@@ -692,11 +702,6 @@ inputs:
     description: |
       Keep the unprotected version of the Nuitka compiled binary.
 
-  ### Plugin options of 'data-hiding' (categories: commercial, protection) ###
-  data-hiding-salt-value:
-    description: |
-      Salt value to make encryption result unique.
-
   ### Plugin options of 'datafile-inclusion-ng' (categories: commercial, protection) ###
   embed-data-files-compile-time-pattern:
     description: |
@@ -706,21 +711,27 @@ inputs:
     description: |
       Pattern of data files to embed for use during run time. These should
       match target filenames.
+  embed-data-files-strong-pattern:
+    description: |
+      Pattern of data files to embed as protected data in module constants. These
+      should match target filenames. Strong embedding loses to compile time and
+      run time embedding patterns.
   embed-data-files-qt-resource-pattern:
     description: |
       Pattern of data files to embed for use with Qt at run time. These should
+      match target filenames.
+  noembed-data-files-pattern:
+    description: |
+      Pattern of data files to exclude from all embedding options. These should
       match target filenames.
   embed-debug-qt-resources:
     description: |
       For debugging purposes, print out information for Qt resources not found.
 
-  ### Plugin options of 'dll-embedding' (categories: commercial, protection) ###
-  embed-dll-pattern:
+  ### Plugin options of 'protection' (categories: commercial, protection) ###
+  data-hiding-salt-value:
     description: |
-      Pattern of DLLs to embed (glob style). Matches against the destination path
-      (e.g. package/ext.pyd or library.dll).
-
-  ### Plugin options of 'traceback-encryption' (categories: commercial, protection) ###
+      Salt value to make encryption result unique.
   encryption-key:
     description: |
       The encryption key to use.
@@ -730,6 +741,12 @@ inputs:
   encrypt-stderr:
     description: |
       Apply encryption to standard error.
+  encrypt-tracebacks:
+    description: |
+      Enable encryption of tracebacks.
+  no-encrypt-tracebacks:
+    description: |
+      Disable encryption of tracebacks.
   encrypt-debug-init:
     description: |
       In case the encryption fails to install, do not abort, but run normally and trace error unencrypted.
@@ -748,6 +765,50 @@ inputs:
       Shell pattern of module names to treat as private hard imports. Matching
       modules are compiled as dynamic hard imports and hidden from sys.modules.
       Can be given multiple times.
+  no-private-import-patterns:
+    description: |
+      Shell pattern of module names to exclude from private hard imports. This
+      takes precedence over --private-import-patterns. Can be given multiple
+      times.
+
+  ### Plugin options of 'anti-bloat' (categories: core, feature, package-support) ###
+  noinclude-setuptools-mode:
+    description: |
+      What to do if a 'setuptools' or import is encountered. This package can be big with
+      dependencies, and should definitely be avoided. Also handles 'setuptools_scm'.
+  noinclude-pytest-mode:
+    description: |
+      What to do if a 'pytest' import is encountered. This package can be big with
+      dependencies, and should definitely be avoided. Also handles 'nose' imports.
+  noinclude-unittest-mode:
+    description: |
+      What to do if a unittest import is encountered. This package can be big with
+      dependencies, and should definitely be avoided.
+  noinclude-pydoc-mode:
+    description: |
+      What to do if a pydoc import is encountered. This package use is mark of useless
+      code for deployments and should be avoided.
+  noinclude-IPython-mode:
+    description: |
+      What to do if a IPython import is encountered. This package can be big with
+      dependencies, and should definitely be avoided.
+  noinclude-dask-mode:
+    description: |
+      What to do if a 'dask' import is encountered. This package can be big with
+      dependencies, and should definitely be avoided.
+  noinclude-numba-mode:
+    description: |
+      What to do if a 'numba' import is encountered. This package can be big with
+      dependencies, and should definitely be avoided.
+  noinclude-default-mode:
+    description: |
+      This actually provides the default "warning" value for above options, and
+      can be used to turn all of these on.
+  noinclude-custom-mode:
+    description: |
+      What to do if a specific import is encountered. Format is module name,
+      which can and should be a top level package and then one choice, "error",
+      "warning", e.g. PyQt5:error.
 
   ### Plugin options of 'source-inclusion' (categories: feature, package-support) ###
   source-inclusion-args:
@@ -761,6 +822,9 @@ inputs:
   show-source-inclusion-trace:
     description: |
       Display the recorded source inclusion modules from the probe run.
+  source-inclusion-main:
+    description: |
+      Filename of a program to execute during compilation for recording source files, instead of the program being compiled. Use this in module mode, where there is no main program, to exercise the compiled module, e.g. a script that imports the package and runs typical operations.
 
   ### Plugin options of 'upx' (categories: integration) ###
   upx-binary:
@@ -779,6 +843,28 @@ inputs:
       standalone mode, you can leave it at the default, at it will detect
       the usage.
 
+  ### Plugin options of 'gi' (categories: package-support) ###
+  gi-version:
+    description: |
+      Specify the version of a gi namespace to compile against, e.g. "Gtk=3.0".
+      This is required for namespaces that have multiple installed versions, unless
+      the version is dictated by a parent namespace. Repeat this option for multiple
+      namespaces. It must match the version that the program selects with
+      "gi.require_version" at runtime.
+
+  ### Plugin options of 'numba' (categories: package-support) ###
+  numba-enable-jit:
+    description: |
+      Whether to enable the JIT of 'numba'. Defaults to 'no' in standalone mode
+      and 'yes' otherwise.
+
+  ### Plugin options of 'playwright' (categories: package-support) ###
+  playwright-include-browser:
+    description: |
+      Playwright browser to include by name. Can be specified multiple
+      times. Use "all" to include all installed browsers or use "none"
+      to exclude all browsers.
+
   ### Plugin options of 'pmw-freezer' (categories: package-support) ###
   include-pmw-blt:
     description: |
@@ -786,6 +872,12 @@ inputs:
   include-pmw-color:
     description: |
       Should 'Pmw.Color' not be included, Default is to include it.
+
+  ### Plugin options of 'spacy' (categories: package-support) ###
+  spacy-language-model:
+    description: |
+      Spacy language models to use. Can be specified multiple times. Use 'all' to
+      include all downloaded models.
 
   ### Plugin options of 'tk-inter' (categories: package-support) ###
   tk-library-dir:
@@ -818,7 +910,7 @@ inputs:
       from the default sensible list.
   noinclude-qt-translations:
     description: |
-      Include Qt translations with QtWebEngine if used. These can be a lot
+      Don't include Qt translations with QtWebEngine if used. These can be a lot
       of files that you may not want to be included.
   qt-debug-plugins:
     description: |
